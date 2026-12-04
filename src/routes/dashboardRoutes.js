@@ -64,6 +64,7 @@ const protectDashboard = (req, res, next) => {
 router.get('/login', getLogin);
 router.post('/login', postLogin);
 router.get('/logout', getLogout);
+router.get('/login/dashbroad', (req, res) => res.redirect('/admin/dashboard'));
 
 // Protected dashboard routes
 router.get('/dashboard', protectDashboard, getDashboard);

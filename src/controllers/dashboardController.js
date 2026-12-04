@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { supabase, supabaseAdmin, isConfigured } = require('../config/supabaseClient');
+const { supabase, supabaseAdmin, isConfigured, isAdminConfigured } = require('../config/supabaseClient');
 const { buildFileUrl, buildFilesUrls } = require('../utils/fileHelper');
 
 // Import caches/mock tables from REST API controllers
@@ -54,42 +54,50 @@ const getLogin = async (req, res, next) => {
 // @route   POST /admin/login
 const postLogin = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const identifier = String(req.body.identifier || req.body.email || '').trim();
+    const { password } = req.body;
 
-    if (!email || !password) {
+    if (!identifier || !password) {
       return res.render('login', { error: 'Please enter all fields.' });
     }
 
     let adminUser = null;
 
     if (!isConfigured) {
-      adminUser = mockUsers.find(u => u.email === email);
+      adminUser = mockUsers.find(u => u.email === identifier || u.username === identifier);
     } else {
-      try {
-        const { data: dbUser } = await supabase
-          .from('users')
-          .select('*')
-          .eq('email', email)
-          .maybeSingle();
-        adminUser = dbUser;
-      } catch (err) {
-        console.warn("Database query error for admin login, falling back to mock admin:", err.message);
+      if (!isAdminConfigured) {
+        return res.render('login', { error: 'Admin database access is not configured.' });
       }
 
-      // If user not found in database (e.g. table not seeded), fallback to mock credentials
+      const userFields = 'id, username, full_name, email, password, role';
+      const { data: emailUser, error: emailError } = await supabaseAdmin
+        .from('users')
+        .select(userFields)
+        .eq('email', identifier)
+        .maybeSingle();
+      if (emailError) throw emailError;
+      adminUser = emailUser;
+
       if (!adminUser) {
-        adminUser = mockUsers.find(u => u.email === email);
+        const { data: usernameUser, error: usernameError } = await supabaseAdmin
+          .from('users')
+          .select(userFields)
+          .eq('username', identifier)
+          .maybeSingle();
+        if (usernameError) throw usernameError;
+        adminUser = usernameUser;
       }
     }
 
     if (!adminUser) {
-      return res.render('login', { error: 'Invalid email or password.' });
+      return res.render('login', { error: 'Invalid administrator ID or password.' });
     }
 
     // Compare passwords
     const isMatch = await bcrypt.compare(password, adminUser.password);
     if (!isMatch) {
-      return res.render('login', { error: 'Invalid email or password.' });
+      return res.render('login', { error: 'Invalid administrator ID or password.' });
     }
 
     // Restrict access to administrators
