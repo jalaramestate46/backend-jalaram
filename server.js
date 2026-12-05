@@ -46,7 +46,7 @@ app.use(cors({
       cleanOrigin.endsWith('.shreejalaramestateagency.com') ||
       cleanOrigin === 'https://shreejalaramestateagency.com' ||
       cleanOrigin === 'https://www.shreejalaramestateagency.com' ||
-      /^http:\/\/localhost:\d+$/.test(cleanOrigin);
+      /^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/.test(cleanOrigin);
 
     if (!isAllowed) {
       const msg = `CORS policy blocked access from origin: ${origin}`;
