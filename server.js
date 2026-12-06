@@ -27,6 +27,8 @@ app.set('views', path.join(__dirname, 'src/views'));
 const allowedOrigins = [
   'http://localhost:5173',
   'http://localhost:5000',
+  'https://jalaramestate.com',
+  'https://www.jalaramestate.com',
   'https://shreejalaramestateagency.com',
   'https://www.shreejalaramestateagency.com',
   process.env.FRONTEND_URL
@@ -87,6 +89,52 @@ app.use('/admin', dashboardRoutes);
 // Redirect root to Admin Dashboard
 app.get('/', (req, res) => {
   res.redirect('/admin');
+});
+
+// SEO routes manifest for prerender & sitemap
+app.get('/api/seo/routes', async (req, res) => {
+  const staticRoutes = [
+    { path: '/' },
+    { path: '/aboutus' },
+    { path: '/projects' },
+    { path: '/contactus' },
+    { path: '/search' },
+    { path: '/reviews' },
+    { path: '/residential' },
+    { path: '/commercial' }
+  ];
+
+  try {
+    const { supabase, isConfigured } = require('./src/config/supabaseClient');
+    if (!isConfigured) {
+      return res.status(200).json({ success: true, data: staticRoutes });
+    }
+
+    const [{ data: projects }, { data: properties }] = await Promise.all([
+      supabase.from('projects').select('slug, title'),
+      supabase.from('properties').select('id, title')
+    ]);
+
+    const slugify = (val = '') =>
+      String(val).toLowerCase().trim().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+    const projectRoutes = (projects || [])
+      .map((p) => ({ path: `/project/${p.slug || slugify(p.title)}` }))
+      .filter((r) => r.path !== '/project/');
+
+    const propertyRoutes = (properties || [])
+      .map((p) => {
+        const s = slugify(p.title);
+        return { path: `/property/${p.id}${s ? `-${s}` : ''}` };
+      });
+
+    return res.status(200).json({
+      success: true,
+      data: [...staticRoutes, ...projectRoutes, ...propertyRoutes]
+    });
+  } catch {
+    return res.status(200).json({ success: true, data: staticRoutes });
+  }
 });
 
 // Health check endpoint

@@ -89,6 +89,7 @@ const formatProperty = (prop) => {
     transactionType: prop.transaction_type,
     propertyType: prop.property_type,
     category: prop.category,
+    subCategory: prop.category,
     location: prop.location,
     address: prop.address,
     price: prop.price,
@@ -154,41 +155,60 @@ const getAllProperties = async (req, res, next) => {
 // @access  Public
 const searchProperties = async (req, res, next) => {
   try {
-    const { q, propertyType, transactionType, category, bedrooms, bathrooms } = req.query;
+    const { q, title, propertyType, transactionType, category, subCategory, bedrooms, bathrooms } = req.query;
+    const effectiveCategory =
+      category && category !== 'all'
+        ? String(category).trim()
+        : subCategory && subCategory !== 'all'
+          ? String(subCategory).trim()
+          : '';
+    const searchKeyword = String(q || title || '').trim().toLowerCase();
+
+    const matchesCategory = (propCategory = '', targetCategory = '') => {
+      const a = String(propCategory || '').trim().toLowerCase();
+      const b = String(targetCategory || '').trim().toLowerCase();
+      if (!b) return true;
+      if ((b === 'apartment' || b === 'flat') && (a === 'apartment' || a === 'flat')) {
+        return true;
+      }
+      return a === b;
+    };
 
     if (!isConfigured) {
       let results = [...mockProperties];
 
       if (propertyType && propertyType !== 'all') {
-        results = results.filter(p => p.property_type.toLowerCase() === propertyType.toLowerCase());
+        results = results.filter(p => String(p.property_type || '').toLowerCase() === String(propertyType).toLowerCase());
       }
 
       if (transactionType && transactionType !== 'all') {
-        results = results.filter(p => p.transaction_type.toLowerCase() === transactionType.toLowerCase());
+        results = results.filter(p => String(p.transaction_type || '').toLowerCase() === String(transactionType).toLowerCase());
       }
 
-      if (category && category !== 'all') {
-        results = results.filter(p => p.category.toLowerCase() === category.toLowerCase());
+      if (effectiveCategory) {
+        results = results.filter(p => matchesCategory(p.category, effectiveCategory));
       }
 
-      if (bedrooms && bedrooms !== '') {
-        results = results.filter(p => String(p.bedrooms || '').toLowerCase().includes(String(bedrooms).toLowerCase()));
+      if (bedrooms && String(bedrooms).trim() !== '') {
+        results = results.filter(p => String(p.bedrooms || '').toLowerCase().includes(String(bedrooms).trim().toLowerCase()));
       }
 
-      if (bathrooms && bathrooms !== '') {
-        results = results.filter(p => String(p.bathrooms || '') === String(bathrooms));
+      if (bathrooms && String(bathrooms).trim() !== '') {
+        results = results.filter(p => String(p.bathrooms || '').toLowerCase().includes(String(bathrooms).trim().toLowerCase()));
       }
 
       let formatted = results.map(formatProperty);
 
-      if (q && q.trim() !== '') {
-        const searchStr = q.toLowerCase();
+      if (searchKeyword) {
         formatted = formatted.filter(
           p =>
-            p.title.toLowerCase().includes(searchStr) ||
-            p.description.toLowerCase().includes(searchStr) ||
-            p.location.toLowerCase().includes(searchStr) ||
-            p.address.toLowerCase().includes(searchStr)
+            String(p.title || '').toLowerCase().includes(searchKeyword) ||
+            String(p.description || '').toLowerCase().includes(searchKeyword) ||
+            String(p.location || '').toLowerCase().includes(searchKeyword) ||
+            String(p.address || '').toLowerCase().includes(searchKeyword) ||
+            String(p.category || '').toLowerCase().includes(searchKeyword) ||
+            String(p.propertyType || '').toLowerCase().includes(searchKeyword) ||
+            String(p.bedrooms || '').toLowerCase().includes(searchKeyword)
         );
       }
 
@@ -204,23 +224,28 @@ const searchProperties = async (req, res, next) => {
       .order('created_at', { ascending: false });
 
     if (propertyType && propertyType !== 'all') {
-      query = query.eq('property_type', propertyType);
+      query = query.ilike('property_type', String(propertyType).trim());
     }
 
     if (transactionType && transactionType !== 'all') {
-      query = query.eq('transaction_type', transactionType);
+      query = query.ilike('transaction_type', String(transactionType).trim());
     }
 
-    if (category && category !== 'all') {
-      query = query.eq('category', category);
+    if (effectiveCategory) {
+      const lowerCat = effectiveCategory.toLowerCase();
+      if (lowerCat === 'apartment' || lowerCat === 'flat') {
+        query = query.or('category.ilike.Apartment,category.ilike.Flat');
+      } else {
+        query = query.ilike('category', effectiveCategory);
+      }
     }
 
-    if (bedrooms && bedrooms !== '') {
-      query = query.eq('bedrooms', bedrooms);
+    if (bedrooms && String(bedrooms).trim() !== '') {
+      query = query.ilike('bedrooms', `%${String(bedrooms).trim()}%`);
     }
 
-    if (bathrooms && bathrooms !== '') {
-      query = query.eq('bathrooms', bathrooms);
+    if (bathrooms && String(bathrooms).trim() !== '') {
+      query = query.ilike('bathrooms', `%${String(bathrooms).trim()}%`);
     }
 
     const { data: properties, error } = await query;
@@ -228,15 +253,16 @@ const searchProperties = async (req, res, next) => {
 
     let results = properties.map(formatProperty);
 
-    // Manual client-side-like search query filter if search string is present
-    if (q && q.trim() !== '') {
-      const searchStr = q.toLowerCase();
+    if (searchKeyword) {
       results = results.filter(
         p =>
-          p.title.toLowerCase().includes(searchStr) ||
-          p.description.toLowerCase().includes(searchStr) ||
-          p.location.toLowerCase().includes(searchStr) ||
-          p.address.toLowerCase().includes(searchStr)
+          String(p.title || '').toLowerCase().includes(searchKeyword) ||
+          String(p.description || '').toLowerCase().includes(searchKeyword) ||
+          String(p.location || '').toLowerCase().includes(searchKeyword) ||
+          String(p.address || '').toLowerCase().includes(searchKeyword) ||
+          String(p.category || '').toLowerCase().includes(searchKeyword) ||
+          String(p.propertyType || '').toLowerCase().includes(searchKeyword) ||
+          String(p.bedrooms || '').toLowerCase().includes(searchKeyword)
       );
     }
 

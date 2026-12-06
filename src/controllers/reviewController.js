@@ -7,7 +7,7 @@ let mockReviews = [
     name: "Ashokbhai Asalaliya",
     phone: "9979451573",
     rating: 5,
-    testimonial: "I had a fantastic experience working with PRAMUKH ABC. As a first-time homebuyer, I was nervous about the process, but Jaysukhbhai Kanani made everything clear and straightforward. They were incredibly responsive. Highly recommended!",
+    testimonial: "I had a fantastic experience working with Shree Jalaram Estate Agency. As a first-time homebuyer, they made every step clear and straightforward. They were incredibly responsive. Highly recommended!",
     status: "approved",
     created_at: new Date().toISOString()
   },
@@ -16,7 +16,7 @@ let mockReviews = [
     name: "Kalpesh Sheliya",
     phone: "9427670408",
     rating: 5,
-    testimonial: "I had an amazing experience with the team at Pramukh ABC. Their nature is incredibly cooperative, and they truly are wonderful human beings. From the moment we walked in, they treated us like family.",
+    testimonial: "I had an amazing experience with the team at Shree Jalaram Estate Agency. Their nature is incredibly cooperative, and from the moment we walked in, they treated us like family.",
     status: "approved",
     created_at: new Date().toISOString()
   }
@@ -26,9 +26,13 @@ let mockReviews = [
 const formatReview = (rev) => {
   if (!rev) return null;
   return {
+    id: rev.id,
     _id: rev.id,
     name: rev.name,
     phone: rev.phone,
+    image:
+      rev.image ||
+      `https://ui-avatars.com/api/?name=${encodeURIComponent(rev.name || 'Client')}&background=354632&color=fff&size=128`,
     rating: rev.rating,
     testimonial: rev.testimonial,
     status: rev.status,

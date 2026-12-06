@@ -24,8 +24,8 @@ const fallbacks = {
     ],
     ctaLabel: "Know More About Us",
     ctaPath: "/aboutus",
-    heroImage: "/house.png",
-    heroImageAlt: "Shree Jalaram Estate workspace",
+    heroImage: "/projects/parivaar-bungalows.jpeg",
+    heroImageAlt: "Shree Jalaram Estate residential development",
     insetImage: "/Logo.png",
     insetImageAlt: "Shree Jalaram Estate Agency"
   },
@@ -35,7 +35,7 @@ const fallbacks = {
     title: "Welcome to Shree Jalaram",
     description: "Established in 2007, Shree Jalaram Estate Agency specializes in open plot advisory and facilitation for industrial, residential, and commercial developments.",
     points: [
-      "Trusted by 5000+ clients",
+      "Trusted by 5,000+ clients",
       "RERA verified projects",
       "Expert real estate guidance in Surat",
       "Prime locations and smart investments"
@@ -47,26 +47,26 @@ const fallbacks = {
     ]
   },
   home: {
-    kicker: "Premium Real Estate Solutions",
-    title: "Your Dream Property Awaits Here",
-    description: "Discover curated properties in Surat's prime locations. Expert guidance, verified listings, and transparent deals for your perfect investment.",
+    kicker: "Welcome to Shree Jalaram · Est. 2007",
+    title: "Your trusted real estate partner in Surat",
+    description: "Discover thoughtfully selected homes, bungalows, NA plots and commercial opportunities across Surat. Our local advisory team makes every step clear and considered.",
     primaryLabel: "Explore Properties",
     primaryPath: "/search",
     secondaryLabel: "Talk to Advisor",
     secondaryPath: "/contactus",
-    image: "/image.png"
+    image: "/house.png"
   },
   search: {
     pageTitle: "Search Properties In Surat",
-    pageDescription: "Find residential and commercial properties with filters for buy, rent, BHK, location, and category.",
+    pageDescription: "Find verified residential and commercial properties with filters for buy, rent, BHK, location, and category.",
     heroImage: "",
     transactionTypeOptions: ["Buy", "Rent"],
     propertyTypeOptions: ["Residential", "Commercial"],
-    categoryResidential: ["Apartment", "Bungalows", "Farmhouses", "Plot", "PG"],
+    categoryResidential: ["Apartment", "Flat", "Bungalows", "Farmhouses", "Plot", "PG"],
     categoryCommercial: ["Shop", "Commercial plots", "Showrooms", "Office"],
     showPropertySubtype: false,
     showBathrooms: false,
-    propertySubtypeResidential: ["Apartment", "Bungalows", "Farmhouses", "Plot"],
+    propertySubtypeResidential: ["Apartment", "Flat", "Bungalows", "Farmhouses", "Plot"],
     propertySubtypeCommercial: ["Shop", "Commercial plots", "Showrooms", "Office"],
     bhkOptions: ["1", "2", "3", "4", "5"],
     bathroomOptions: ["1", "2", "3"]
@@ -86,16 +86,16 @@ const fallbacks = {
       name: "Ashokbhai Asalaliya",
       phone: "9979451573",
       rating: 5,
-      image: "https://ui-avatars.com/api/?name=Ashokbhai&background=4F46E5&color=fff",
-      testimonial: "I had a fantastic experience working with PRAMUKH ABC. As a first-time homebuyer, I was nervous about the process, but Jaysukhbhai Kanani made everything clear and straightforward. They were incredibly responsive. Highly recommended!"
+      image: "https://ui-avatars.com/api/?name=Ashokbhai&background=354632&color=fff",
+      testimonial: "I had a fantastic experience working with Shree Jalaram Estate Agency. As a first-time homebuyer, they made everything clear and straightforward. They were incredibly responsive. Highly recommended!"
     },
     {
       id: 2,
       name: "Kalpesh Sheliya",
       phone: "9427670408",
       rating: 5,
-      image: "https://ui-avatars.com/api/?name=Kalpesh&background=6366F1&color=fff",
-      testimonial: "I had an amazing experience with the team at Pramukh ABC. Their nature is incredibly cooperative, and they truly are wonderful human beings. From the moment we walked in, they treated us like family."
+      image: "https://ui-avatars.com/api/?name=Kalpesh&background=526640&color=fff",
+      testimonial: "I had an amazing experience with the team at Shree Jalaram Estate Agency. Their nature is incredibly cooperative, and from the moment we walked in, they treated us like family."
     }
   ],
   inquiry: {
