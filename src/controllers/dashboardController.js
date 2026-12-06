@@ -254,16 +254,25 @@ const getProperties = async (req, res, next) => {
   }
 };
 
+const parseImageUrlsInput = (rawValue) => {
+  if (!rawValue || typeof rawValue !== 'string') return [];
+  return rawValue
+    .split(/[\r\n,]+/)
+    .map((u) => u.trim())
+    .filter((u) => u.length > 0);
+};
+
 // @desc    Create new property listing
 // @route   POST /admin/properties/create
 const createProperty = async (req, res, next) => {
   try {
-    const { title, description, transactionType, propertyType, category, location, address, price, sqt, bedrooms, bathrooms } = req.body;
+    const { title, description, transactionType, propertyType, category, location, address, price, sqt, bedrooms, bathrooms, imageUrls } = req.body;
 
-    let images = [];
+    let images = parseImageUrlsInput(imageUrls);
     if (req.files && req.files.length) {
-      images = buildFilesUrls(req, req.files);
-    } else {
+      images = [...images, ...buildFilesUrls(req, req.files)];
+    }
+    if (images.length === 0) {
       images = ["/image.png"];
     }
 
@@ -322,11 +331,16 @@ const createProperty = async (req, res, next) => {
 const editProperty = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { title, description, transactionType, propertyType, category, location, address, price, sqt, bedrooms, bathrooms, existingImages } = req.body;
+    const { title, description, transactionType, propertyType, category, location, address, price, sqt, bedrooms, bathrooms, existingImages, imageUrls } = req.body;
 
     let finalImages = [];
     if (existingImages) {
       finalImages = Array.isArray(existingImages) ? existingImages : [existingImages];
+    }
+
+    const addedUrls = parseImageUrlsInput(imageUrls);
+    if (addedUrls.length) {
+      finalImages = [...finalImages, ...addedUrls];
     }
 
     if (req.files && req.files.length) {
@@ -408,6 +422,37 @@ const deleteProperty = async (req, res, next) => {
   }
 };
 
+const saveProjectVirtualTour = async (slug, virtualTourUrl) => {
+  if (!isConfigured || !slug) return;
+  try {
+    const { data: existing } = await supabaseAdmin
+      .from('site_content')
+      .select('data')
+      .eq('id', 'project_media')
+      .maybeSingle();
+
+    const currentMap = existing && existing.data && typeof existing.data === 'object' ? { ...existing.data } : {};
+    if (virtualTourUrl && virtualTourUrl.trim()) {
+      currentMap[slug] = { virtualTourUrl: virtualTourUrl.trim() };
+    } else {
+      delete currentMap[slug];
+    }
+
+    if (existing) {
+      await supabaseAdmin
+        .from('site_content')
+        .update({ data: currentMap, updated_at: new Date().toISOString() })
+        .eq('id', 'project_media');
+    } else {
+      await supabaseAdmin
+        .from('site_content')
+        .insert({ id: 'project_media', data: currentMap });
+    }
+  } catch (err) {
+    console.warn('Could not save project virtual tour metadata:', err.message);
+  }
+};
+
 // @desc    Render projects EJS panels
 // @route   GET /admin/projects
 const getProjects = async (req, res, next) => {
@@ -415,6 +460,7 @@ const getProjects = async (req, res, next) => {
     const { action, id } = req.query;
     let selectedProject = null;
     let list = [];
+    let projectMediaMap = {};
 
     if (!isConfigured) {
       list = mockProjects;
@@ -422,11 +468,12 @@ const getProjects = async (req, res, next) => {
         selectedProject = mockProjects.find(p => p.id === id);
       }
     } else {
-      const { data: dbProjs } = await supabase
-        .from('projects')
-        .select('*')
-        .order('created_at', { ascending: false });
+      const [{ data: dbProjs }, { data: mediaRow }] = await Promise.all([
+        supabase.from('projects').select('*').order('created_at', { ascending: false }),
+        supabase.from('site_content').select('data').eq('id', 'project_media').maybeSingle()
+      ]);
       list = dbProjs || [];
+      projectMediaMap = mediaRow && mediaRow.data ? mediaRow.data : {};
 
       if (action === 'edit' && id) {
         const { data: dbProj } = await supabase
@@ -441,7 +488,8 @@ const getProjects = async (req, res, next) => {
     const formattedList = list.map(p => ({
       ...p,
       _id: p.id,
-      projectType: p.project_type
+      projectType: p.project_type,
+      virtualTourUrl: (projectMediaMap[p.slug] || {}).virtualTourUrl || ''
     }));
 
     let formattedSelected = null;
@@ -449,7 +497,8 @@ const getProjects = async (req, res, next) => {
       formattedSelected = {
         ...selectedProject,
         _id: selectedProject.id,
-        projectType: selectedProject.project_type
+        projectType: selectedProject.project_type,
+        virtualTourUrl: (projectMediaMap[selectedProject.slug] || {}).virtualTourUrl || ''
       };
     }
 
@@ -472,21 +521,22 @@ const getProjects = async (req, res, next) => {
 // @route   POST /admin/projects/create
 const createProject = async (req, res, next) => {
   try {
-    const { title, slug, description, status, location, address, projectType, amenities } = req.body;
+    const { title, slug, description, status, location, address, projectType, amenities, imageUrls, brochureUrl, virtualTourUrl } = req.body;
 
     let amenitiesList = [];
     if (amenities) {
       amenitiesList = amenities.split(',').map(a => a.trim()).filter(Boolean);
     }
 
-    let images = [];
+    let images = parseImageUrlsInput(imageUrls);
     if (req.files && req.files.images && req.files.images.length) {
-      images = buildFilesUrls(req, req.files.images);
-    } else {
+      images = [...images, ...buildFilesUrls(req, req.files.images)];
+    }
+    if (images.length === 0) {
       images = ["/image.png"];
     }
 
-    let brochure = null;
+    let brochure = (brochureUrl || '').trim() || null;
     if (req.files && req.files.brochure && req.files.brochure[0]) {
       brochure = buildFileUrl(req, req.files.brochure[0]);
     }
@@ -504,6 +554,7 @@ const createProject = async (req, res, next) => {
         images,
         amenities: amenitiesList,
         brochure,
+        virtualTourUrl: (virtualTourUrl || '').trim(),
         faqs: [],
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
@@ -527,6 +578,7 @@ const createProject = async (req, res, next) => {
         });
 
       if (error) throw error;
+      await saveProjectVirtualTour(slug, virtualTourUrl);
     }
 
     res.redirect('/admin/projects');
@@ -540,7 +592,7 @@ const createProject = async (req, res, next) => {
 const editProject = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { title, slug, description, status, location, address, projectType, amenities, existingImages, existingBrochure } = req.body;
+    const { title, slug, description, status, location, address, projectType, amenities, existingImages, existingBrochure, imageUrls, brochureUrl, virtualTourUrl } = req.body;
 
     let amenitiesList = [];
     if (amenities) {
@@ -552,12 +604,17 @@ const editProject = async (req, res, next) => {
       finalImages = Array.isArray(existingImages) ? existingImages : [existingImages];
     }
 
+    const addedUrls = parseImageUrlsInput(imageUrls);
+    if (addedUrls.length) {
+      finalImages = [...finalImages, ...addedUrls];
+    }
+
     if (req.files && req.files.images && req.files.images.length) {
       const newUrls = buildFilesUrls(req, req.files.images);
       finalImages = [...finalImages, ...newUrls];
     }
 
-    let brochure = existingBrochure || null;
+    let brochure = (brochureUrl || '').trim() || existingBrochure || null;
     if (req.files && req.files.brochure && req.files.brochure[0]) {
       brochure = buildFileUrl(req, req.files.brochure[0]);
     }
@@ -577,6 +634,7 @@ const editProject = async (req, res, next) => {
           images: finalImages,
           amenities: amenitiesList,
           brochure,
+          virtualTourUrl: (virtualTourUrl || '').trim(),
           updated_at: new Date().toISOString()
         };
       }
@@ -599,6 +657,7 @@ const editProject = async (req, res, next) => {
         .eq('id', id);
 
       if (error) throw error;
+      await saveProjectVirtualTour(slug, virtualTourUrl);
     }
 
     res.redirect('/admin/projects');
@@ -980,7 +1039,8 @@ const getContent = async (req, res, next) => {
       pageTitle: 'Site Content Customizer',
       adminUser: req.user,
       supabaseConfigured: isConfigured,
-      content
+      content,
+      savedSection: req.query.saved || ''
     });
   } catch (error) {
     next(error);
@@ -998,7 +1058,7 @@ const postContent = async (req, res, next) => {
     if (section === 'seo') {
       dataToSave = req.body.seo;
     } else if (section === 'home') {
-      let finalImg = req.body.existingImage || "/image.png";
+      let finalImg = (req.body.imageUrl || '').trim() || req.body.existingImage || "/house.png";
       if (req.files && req.files.image && req.files.image[0]) {
         finalImg = buildFileUrl(req, req.files.image[0]);
       }
@@ -1014,12 +1074,16 @@ const postContent = async (req, res, next) => {
       };
     } else if (section === 'introduction') {
       const { videoUrl, title, description, points, tags } = req.body;
-      let finalPreviewImage = req.body.existingVideoPreviewImage || "/house.png";
+      let finalVideoUrl = (videoUrl || '').trim() || req.body.existingVideoUrl || "https://www.youtube.com/";
+      if (req.files && req.files.videoFile && req.files.videoFile[0]) {
+        finalVideoUrl = buildFileUrl(req, req.files.videoFile[0]);
+      }
+      let finalPreviewImage = (req.body.videoPreviewImageUrl || '').trim() || req.body.existingVideoPreviewImage || "/house.png";
       if (req.files && req.files.videoPreviewImage && req.files.videoPreviewImage[0]) {
         finalPreviewImage = buildFileUrl(req, req.files.videoPreviewImage[0]);
       }
       dataToSave = {
-        videoUrl,
+        videoUrl: finalVideoUrl,
         videoPreviewImage: finalPreviewImage,
         title,
         description,
@@ -1028,11 +1092,11 @@ const postContent = async (req, res, next) => {
       };
     } else if (section === 'about') {
       const { kicker, title, intro, details, ctaLabel, ctaPath, stats_0_val, stats_0_lbl, stats_1_val, stats_1_lbl, stats_2_val, stats_2_lbl } = req.body;
-      let finalHeroImage = req.body.existingHeroImage || "/house.png";
+      let finalHeroImage = (req.body.heroImageUrl || '').trim() || req.body.existingHeroImage || "/projects/parivaar-bungalows.jpeg";
       if (req.files && req.files.heroImage && req.files.heroImage[0]) {
         finalHeroImage = buildFileUrl(req, req.files.heroImage[0]);
       }
-      let finalInsetImage = req.body.existingInsetImage || "/Logo.png";
+      let finalInsetImage = (req.body.insetImageUrl || '').trim() || req.body.existingInsetImage || "/Logo.png";
       if (req.files && req.files.insetImage && req.files.insetImage[0]) {
         finalInsetImage = buildFileUrl(req, req.files.insetImage[0]);
       }
@@ -1077,7 +1141,7 @@ const postContent = async (req, res, next) => {
       }
     }
 
-    res.redirect('/admin/content');
+    res.redirect(`/admin/content?saved=${encodeURIComponent(section)}`);
   } catch (error) {
     next(error);
   }

@@ -88,10 +88,12 @@
                  class="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-primary-500 font-medium">
         </div>
 
-        <div class="md:col-span-2">
-          <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Upload Photos</label>
+        <div class="md:col-span-2 space-y-3">
+          <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider">Upload Photos (or Paste Image URLs)</label>
           <input type="file" name="images" multiple accept="image/*"
                  class="w-full text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100 cursor-pointer">
+          <textarea name="imageUrls" rows="2" placeholder="Optional: paste additional image URLs (one per line or comma-separated)"
+                    class="w-full rounded-2xl border border-slate-200 px-4 py-2.5 text-xs outline-none focus:border-primary-500 font-mono"></textarea>
           <% if (action === 'edit' && property.images && property.images.length > 0) { %>
             <div class="mt-4 space-y-2">
               <span class="block text-xs text-slate-400 font-semibold">Current Images (Uncheck to delete):</span>

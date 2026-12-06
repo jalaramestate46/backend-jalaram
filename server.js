@@ -74,6 +74,14 @@ const isVercel = !!(process.env.VERCEL || process.env.NOW_REGION || __dirname.in
 const staticUploadsDir = isVercel ? '/tmp' : path.join(__dirname, 'public/uploads');
 app.use('/uploads', express.static(staticUploadsDir));
 
+// Disable stale HTTP caching on dynamic API responses
+app.use('/api', (req, res, next) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
+  next();
+});
+
 // Main API Router Mount
 app.use('/api/users', userRoutes);
 app.use('/api/properties', propertyRoutes);

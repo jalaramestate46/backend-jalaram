@@ -5,6 +5,20 @@ const errorHandler = (err, req, res, next) => {
     console.error(err.stack);
   }
 
+  const wantsHtml =
+    req.originalUrl.startsWith('/admin') &&
+    (req.headers['accept'] || '').includes('text/html');
+
+  if (wantsHtml) {
+    return res.status(statusCode).send(`
+      <html><body style="font-family:sans-serif;padding:2rem;background:#fef2f2;color:#991b1b">
+        <h2>Request Error (${statusCode})</h2>
+        <p>${String(err.message || 'An unexpected error occurred.').replace(/</g, '&lt;')}</p>
+        <a href="javascript:history.back()" style="color:#1d4ed8;font-weight:bold">&larr; Go Back</a>
+      </body></html>
+    `);
+  }
+
   res.status(statusCode).json({
     success: false,
     message: err.message || 'An unexpected server error occurred.',

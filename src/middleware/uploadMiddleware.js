@@ -3,7 +3,13 @@ const path = require('path');
 const fs = require('fs');
 const { supabaseAdmin, isAdminConfigured } = require('../config/supabaseClient');
 
-const isVercel = !!(process.env.VERCEL || process.env.NOW_REGION || __dirname.includes('/var/task') || __dirname.includes('var/task') || __dirname.includes('vercel'));
+const isVercel = !!(
+  process.env.VERCEL ||
+  process.env.NOW_REGION ||
+  __dirname.includes('/var/task') ||
+  __dirname.includes('var/task') ||
+  __dirname.includes('vercel')
+);
 const uploadDir = isVercel ? '/tmp' : path.join(__dirname, '../../public/uploads');
 
 // Ensure upload directory exists safely
@@ -22,26 +28,30 @@ const storage = multer.diskStorage({
   },
   filename: function (req, file, cb) {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    const ext = path.extname(file.originalname);
+    const ext = path.extname(file.originalname).toLowerCase();
     cb(null, file.fieldname + '-' + uniqueSuffix + ext);
   }
 });
 
-// File filter (images and PDFs/brochures)
+// File filter (images, videos, and PDFs/brochures)
 const fileFilter = (req, file, cb) => {
-  const allowedExtensions = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.pdf'];
+  const allowedExtensions = [
+    '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg', '.jfif',
+    '.mp4', '.webm', '.mov', '.m4v',
+    '.pdf'
+  ];
   const ext = path.extname(file.originalname).toLowerCase();
   if (allowedExtensions.includes(ext)) {
     cb(null, true);
   } else {
-    cb(new Error(`Invalid file type. Only ${allowedExtensions.join(', ')} are allowed.`), false);
+    cb(new Error(`Invalid file type (${ext}). Allowed: images, MP4/WebM/MOV videos, or PDF.`), false);
   }
 };
 
 const upload = multer({
   storage: storage,
   fileFilter: fileFilter,
-  limits: { fileSize: 10 * 1024 * 1024 } // 10MB
+  limits: { fileSize: 50 * 1024 * 1024 } // 50MB local (note: Vercel serverless limit is 4.5MB)
 });
 
 // Upload a single file to Supabase Storage — returns public URL or throws
@@ -52,7 +62,7 @@ const uploadFileToSupabase = async (file) => {
   const { error } = await supabaseAdmin.storage
     .from('uploads')
     .upload(filePath, fileBuffer, {
-      contentType: file.mimetype,
+      contentType: file.mimetype || 'application/octet-stream',
       upsert: true
     });
 
@@ -66,22 +76,17 @@ const uploadFileToSupabase = async (file) => {
 
   file.supabaseUrl = publicUrl;
 
-  // Clean up temp file
   try { fs.unlinkSync(file.path); } catch (_) {}
 
   return publicUrl;
 };
 
 // Middleware: upload all files to Supabase Storage
-// On Vercel: MANDATORY — aborts with 503 if upload fails (prevents saving broken URLs)
-// On local dev: skips Supabase and uses local /uploads folder
 const uploadToSupabaseMiddleware = async (req, res, next) => {
-  // Skip Supabase upload on local dev (no VERCEL env set and isAdminConfigured)
   if (!isAdminConfigured) {
     return next();
   }
 
-  // Collect all files from req.file or req.files
   const allFiles = [];
   if (req.file) {
     allFiles.push(req.file);
@@ -96,7 +101,6 @@ const uploadToSupabaseMiddleware = async (req, res, next) => {
     }
   }
 
-  // If no files were uploaded, skip
   if (allFiles.length === 0) {
     return next();
   }
@@ -109,43 +113,29 @@ const uploadToSupabaseMiddleware = async (req, res, next) => {
   } catch (err) {
     console.error("Supabase Storage Upload Error:", err.message);
 
-    // On Vercel: return clear error to admin — do NOT save broken URLs
     if (isVercel) {
       const accept = req.headers['accept'] || '';
       if (accept.includes('text/html')) {
-        // EJS admin panel — redirect back with error message
         return res.status(503).send(`
           <html><body style="font-family:sans-serif;padding:2rem;background:#fef2f2;color:#991b1b">
-            <h2>⚠️ Image Upload Failed</h2>
+            <h2>Media Upload Failed</h2>
             <p><strong>Error:</strong> ${err.message}</p>
-            <p>To fix this permanently:</p>
-            <ol>
-              <li>Go to your <strong>Supabase Dashboard</strong></li>
-              <li>Click <strong>Storage</strong> in the left sidebar</li>
-              <li>Click <strong>"New bucket"</strong></li>
-              <li>Name it exactly: <code>uploads</code></li>
-              <li>Turn ON <strong>"Public bucket"</strong></li>
-              <li>Click <strong>Save</strong></li>
-              <li>Then retry your upload</li>
-            </ol>
-            <a href="javascript:history.back()" style="color:#1d4ed8">← Go Back</a>
+            <a href="javascript:history.back()" style="color:#1d4ed8">&larr; Go Back</a>
           </body></html>
         `);
       }
-      // API calls — return JSON error
       return res.status(503).json({
         success: false,
         message: err.message
       });
     }
 
-    // On local dev: just warn and continue (use local path)
     console.warn("Continuing with local file path (non-Vercel environment)");
     next();
   }
 };
 
-module.exports = { 
+module.exports = {
   upload,
   uploadToSupabase: uploadToSupabaseMiddleware
 };

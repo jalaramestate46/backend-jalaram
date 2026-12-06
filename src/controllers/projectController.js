@@ -66,8 +66,9 @@ let mockProjects = [
 ];
 
 // Helper to format database project row to frontend model keys
-const formatProject = (proj) => {
+const formatProject = (proj, projectMediaMap = {}) => {
   if (!proj) return null;
+  const mediaMeta = projectMediaMap[proj.slug] || projectMediaMap[proj.id] || {};
   return {
     _id: proj.id,
     title: proj.title,
@@ -81,9 +82,24 @@ const formatProject = (proj) => {
     amenities: Array.isArray(proj.amenities) ? proj.amenities : [],
     faqs: Array.isArray(proj.faqs) ? proj.faqs : [],
     brochure: proj.brochure || null,
+    virtualTourUrl: proj.virtual_tour_url || mediaMeta.virtualTourUrl || '',
     createdAt: proj.created_at,
     updatedAt: proj.updated_at
   };
+};
+
+const loadProjectMediaMap = async () => {
+  if (!isConfigured) return {};
+  try {
+    const { data } = await supabase
+      .from('site_content')
+      .select('data')
+      .eq('id', 'project_media')
+      .maybeSingle();
+    return data && data.data && typeof data.data === 'object' ? data.data : {};
+  } catch {
+    return {};
+  }
 };
 
 // @desc    Get all projects
@@ -94,20 +110,23 @@ const getAllProjects = async (req, res, next) => {
     if (!isConfigured) {
       return res.status(200).json({
         success: true,
-        data: mockProjects.map(formatProject)
+        data: mockProjects.map(p => formatProject(p))
       });
     }
 
-    const { data: projects, error } = await supabase
-      .from('projects')
-      .select('*')
-      .order('created_at', { ascending: false });
+    const [{ data: projects, error }, projectMediaMap] = await Promise.all([
+      supabase
+        .from('projects')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      loadProjectMediaMap()
+    ]);
 
     if (error) throw error;
 
     res.status(200).json({
       success: true,
-      data: projects.map(formatProject)
+      data: projects.map(p => formatProject(p, projectMediaMap))
     });
   } catch (error) {
     next(error);
@@ -148,7 +167,10 @@ const getProjectByIdOrSlug = async (req, res, next) => {
       query.eq('slug', idOrSlug);
     }
 
-    const { data: project, error } = await query.maybeSingle();
+    const [{ data: project, error }, projectMediaMap] = await Promise.all([
+      query.maybeSingle(),
+      loadProjectMediaMap()
+    ]);
 
     if (error) throw error;
 
@@ -161,7 +183,7 @@ const getProjectByIdOrSlug = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      data: formatProject(project)
+      data: formatProject(project, projectMediaMap)
     });
   } catch (error) {
     next(error);

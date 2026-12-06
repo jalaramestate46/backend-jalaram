@@ -109,7 +109,8 @@ router.post('/content/:section', protectDashboard, upload.fields([
   { name: 'image', maxCount: 1 },
   { name: 'heroImage', maxCount: 1 },
   { name: 'insetImage', maxCount: 1 },
-  { name: 'videoPreviewImage', maxCount: 1 }
+  { name: 'videoPreviewImage', maxCount: 1 },
+  { name: 'videoFile', maxCount: 1 }
 ]), uploadToSupabase, postContent);
 
 module.exports = router;

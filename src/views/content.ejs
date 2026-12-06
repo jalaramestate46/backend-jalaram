@@ -3,16 +3,22 @@
 
 <div>
   <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Website Content & SEO Editor</h2>
-  <p class="text-sm text-slate-500 mt-1">Configure homepage details, about descriptions, contact info, and individual page SEO titles/descriptions.</p>
+  <p class="text-sm text-slate-500 mt-1">Configure homepage details, intro video, about descriptions, contact info, and individual page SEO titles/descriptions.</p>
 </div>
+
+<% if (typeof savedSection !== 'undefined' && savedSection) { %>
+  <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-3.5 text-sm font-semibold text-emerald-800 flex items-center justify-between">
+    <span><i class="fa-solid fa-circle-check mr-2"></i>Saved "<%= savedSection %>" section successfully! Changes are live on the API.</span>
+  </div>
+<% } %>
 
 <!-- Tabs selector menu -->
 <div class="flex flex-wrap border-b border-slate-200" id="tabs-menu">
-  <button onclick="switchTab('tab-home')" class="tab-btn border-b-2 border-primary-600 text-primary-600 font-bold px-6 py-3.5 text-sm transition">Homepage Banner</button>
-  <button onclick="switchTab('tab-intro')" class="tab-btn border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-semibold px-6 py-3.5 text-sm transition">Introduction Video</button>
-  <button onclick="switchTab('tab-about')" class="tab-btn border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-semibold px-6 py-3.5 text-sm transition">About Us Story</button>
-  <button onclick="switchTab('tab-contact')" class="tab-btn border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-semibold px-6 py-3.5 text-sm transition">Contact & Socials</button>
-  <button onclick="switchTab('tab-seo')" class="tab-btn border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-semibold px-6 py-3.5 text-sm transition">SEO Search Meta</button>
+  <button type="button" data-tab="tab-home" onclick="switchTab('tab-home', this)" class="tab-btn border-b-2 border-primary-600 text-primary-600 font-bold px-6 py-3.5 text-sm transition">Homepage Banner</button>
+  <button type="button" data-tab="tab-intro" onclick="switchTab('tab-intro', this)" class="tab-btn border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-semibold px-6 py-3.5 text-sm transition">Introduction Video</button>
+  <button type="button" data-tab="tab-about" onclick="switchTab('tab-about', this)" class="tab-btn border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-semibold px-6 py-3.5 text-sm transition">About Us Story</button>
+  <button type="button" data-tab="tab-contact" onclick="switchTab('tab-contact', this)" class="tab-btn border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-semibold px-6 py-3.5 text-sm transition">Contact & Socials</button>
+  <button type="button" data-tab="tab-seo" onclick="switchTab('tab-seo', this)" class="tab-btn border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-semibold px-6 py-3.5 text-sm transition">SEO Search Meta</button>
 </div>
 
 <!-- 1. HOMEPAGE TAB -->
@@ -42,14 +48,17 @@
       </div>
 
       <!-- Upload Hero Image -->
-      <div class="md:col-span-2 border-t border-slate-100 pt-5">
-        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Hero Cover Image (Upload Photo)</label>
-        <input type="file" name="image" accept="image/*" class="w-full text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100 cursor-pointer">
+      <div class="md:col-span-2 border-t border-slate-100 pt-5 space-y-3">
+        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider">Hero Cover Image (Upload Photo or Paste URL)</label>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <input type="file" name="image" accept="image/*" class="w-full text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100 cursor-pointer">
+          <input type="text" name="imageUrl" value="" placeholder="Or paste image URL (https://...)" class="w-full rounded-2xl border border-slate-200 px-4 py-2.5 text-xs outline-none focus:border-primary-500 font-mono">
+        </div>
         <input type="hidden" name="existingImage" value="<%= content.home.image %>">
         <% if (content.home.image) { %>
-          <div class="mt-3 flex items-center gap-4">
+          <div class="mt-2 flex items-center gap-4">
             <img src="<%= content.home.image %>" class="h-20 w-32 object-cover rounded-xl border border-slate-200 shadow-sm">
-            <span class="text-xs text-slate-400 font-mono"><%= content.home.image %></span>
+            <span class="text-xs text-slate-400 font-mono break-all"><%= content.home.image %></span>
           </div>
         <% } %>
       </div>
@@ -65,18 +74,22 @@
   <h3 class="font-bold text-lg text-slate-900"><i class="fa-solid fa-circle-play text-primary-500 mr-1.5"></i> Homepage Intro Video Section</h3>
   <form action="/admin/content/introduction" method="POST" enctype="multipart/form-data" class="space-y-6">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <div>
-        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Video Link URL (e.g. YouTube)</label>
-        <input type="text" name="videoUrl" value="<%= content.introduction ? content.introduction.videoUrl : 'https://www.youtube.com/' %>" class="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-primary-500 font-medium">
+      <div class="space-y-3">
+        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider">Video URL (YouTube / Vimeo / MP4) or Upload Video File</label>
+        <input type="text" name="videoUrl" value="<%= content.introduction ? content.introduction.videoUrl : 'https://www.youtube.com/' %>" placeholder="https://www.youtube.com/watch?v=... or https://.../video.mp4" class="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-primary-500 font-medium">
+        <input type="hidden" name="existingVideoUrl" value="<%= content.introduction ? content.introduction.videoUrl : '' %>">
+        <input type="file" name="videoFile" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" class="w-full text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100 cursor-pointer">
+        <p class="text-[11px] text-slate-400">Tip: On Vercel, uploaded files must be under 4 MB. For larger videos, paste a YouTube or Supabase URL above.</p>
       </div>
-      <div>
-        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Video Thumbnail Cover Image (Upload Photo)</label>
+      <div class="space-y-3">
+        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider">Video Thumbnail Cover Image (Upload or Paste URL)</label>
         <input type="file" name="videoPreviewImage" accept="image/*" class="w-full text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100 cursor-pointer">
+        <input type="text" name="videoPreviewImageUrl" value="" placeholder="Or paste thumbnail URL (https://...)" class="w-full rounded-2xl border border-slate-200 px-4 py-2.5 text-xs outline-none focus:border-primary-500 font-mono">
         <input type="hidden" name="existingVideoPreviewImage" value="<%= content.introduction ? content.introduction.videoPreviewImage : '' %>">
         <% if (content.introduction && content.introduction.videoPreviewImage) { %>
-          <div class="mt-3 flex items-center gap-4">
+          <div class="mt-2 flex items-center gap-4">
             <img src="<%= content.introduction.videoPreviewImage %>" class="h-16 w-28 object-cover rounded-xl border border-slate-200 shadow-sm">
-            <span class="text-xs text-slate-400 font-mono"><%= content.introduction.videoPreviewImage %></span>
+            <span class="text-xs text-slate-400 font-mono break-all"><%= content.introduction.videoPreviewImage %></span>
           </div>
         <% } %>
       </div>
@@ -124,25 +137,27 @@
         <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Detailed About Us Body Copy</label>
         <textarea name="details" rows="4" class="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-primary-500"><%= content.about.details %></textarea>
       </div>
-      <div>
-        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Hero Main Image (Upload Photo)</label>
+      <div class="space-y-3">
+        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider">Hero Main Image (Upload Photo or Paste URL)</label>
         <input type="file" name="heroImage" accept="image/*" class="w-full text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100 cursor-pointer">
+        <input type="text" name="heroImageUrl" value="" placeholder="Or paste hero image URL (https://...)" class="w-full rounded-2xl border border-slate-200 px-4 py-2.5 text-xs outline-none focus:border-primary-500 font-mono">
         <input type="hidden" name="existingHeroImage" value="<%= content.about.heroImage %>">
         <% if (content.about.heroImage) { %>
-          <div class="mt-3 flex items-center gap-4">
+          <div class="mt-2 flex items-center gap-4">
             <img src="<%= content.about.heroImage %>" class="h-16 w-24 object-cover rounded-xl border border-slate-200 shadow-sm">
-            <span class="text-xs text-slate-400 font-mono"><%= content.about.heroImage %></span>
+            <span class="text-xs text-slate-400 font-mono break-all"><%= content.about.heroImage %></span>
           </div>
         <% } %>
       </div>
-      <div>
-        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Inset Logo Image (Upload Photo)</label>
+      <div class="space-y-3">
+        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider">Inset Logo Image (Upload Photo or Paste URL)</label>
         <input type="file" name="insetImage" accept="image/*" class="w-full text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100 cursor-pointer">
+        <input type="text" name="insetImageUrl" value="" placeholder="Or paste inset logo URL (https://...)" class="w-full rounded-2xl border border-slate-200 px-4 py-2.5 text-xs outline-none focus:border-primary-500 font-mono">
         <input type="hidden" name="existingInsetImage" value="<%= content.about.insetImage %>">
         <% if (content.about.insetImage) { %>
-          <div class="mt-3 flex items-center gap-4">
+          <div class="mt-2 flex items-center gap-4">
             <img src="<%= content.about.insetImage %>" class="h-16 w-24 object-contain rounded-xl border border-slate-200 shadow-sm bg-slate-50 p-1">
-            <span class="text-xs text-slate-400 font-mono"><%= content.about.insetImage %></span>
+            <span class="text-xs text-slate-400 font-mono break-all"><%= content.about.insetImage %></span>
           </div>
         <% } %>
       </div>
@@ -275,28 +290,41 @@
 
 <!-- Tabs Switching Script -->
 <script>
-  function switchTab(tabId) {
-    // Hide all tab contents
+  function switchTab(tabId, buttonEl) {
     document.querySelectorAll('.tab-content').forEach(el => {
       el.classList.add('hidden');
     });
-    
-    // De-select all tab buttons
+
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.classList.remove('border-primary-600', 'text-primary-600', 'font-bold');
       btn.classList.add('border-transparent', 'text-slate-500', 'hover:text-slate-700', 'font-semibold');
     });
 
-    // Show active tab
     const active = document.getElementById(tabId);
     if (active) {
       active.classList.remove('hidden');
     }
 
-    // Highlight button
-    event.currentTarget.classList.remove('border-transparent', 'text-slate-500', 'hover:text-slate-700', 'font-semibold');
-    event.currentTarget.classList.add('border-primary-600', 'text-primary-600', 'font-bold');
+    const targetBtn = buttonEl || document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
+    if (targetBtn) {
+      targetBtn.classList.remove('border-transparent', 'text-slate-500', 'hover:text-slate-700', 'font-semibold');
+      targetBtn.classList.add('border-primary-600', 'text-primary-600', 'font-bold');
+    }
   }
+
+  (function restoreSavedTab() {
+    const saved = "<%= typeof savedSection !== 'undefined' ? savedSection : '' %>";
+    const sectionToTab = {
+      home: 'tab-home',
+      introduction: 'tab-intro',
+      about: 'tab-about',
+      contact: 'tab-contact',
+      seo: 'tab-seo'
+    };
+    if (saved && sectionToTab[saved]) {
+      switchTab(sectionToTab[saved]);
+    }
+  })();
 </script>
 
 <%- include('partials/footer') %>
