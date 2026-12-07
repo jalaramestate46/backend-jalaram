@@ -6,6 +6,19 @@ const { buildFileUrl } = require('../utils/fileHelper');
 const JWT_SECRET = process.env.JWT_SECRET || 'jalaram_estate_jwt_access_secret_key_2026_change_me';
 const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'jalaram_estate_jwt_refresh_secret_key_2026_change_me';
 
+const getCookieOptions = (includeMaxAge = true) => {
+  const isCrossSiteHttps = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+  const options = {
+    httpOnly: true,
+    secure: isCrossSiteHttps,
+    sameSite: isCrossSiteHttps ? 'none' : 'lax',
+  };
+  if (includeMaxAge) {
+    options.maxAge = 15 * 60 * 1000; // 15 mins
+  }
+  return options;
+};
+
 // Fallback users in-memory database with synchronous bcrypt hashing to prevent module reference breaking
 const salt = bcrypt.genSaltSync(10);
 const hashedPassword = bcrypt.hashSync('admin123', salt);
@@ -191,11 +204,7 @@ const loginUser = async (req, res, next) => {
 
       const { accessToken, refreshToken } = generateTokens(user);
 
-      res.cookie('accessToken', accessToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        maxAge: 15 * 60 * 1000 // 15 mins
-      });
+      res.cookie('accessToken', accessToken, getCookieOptions(true));
 
       return res.status(200).json({
         success: true,
@@ -235,12 +244,8 @@ const loginUser = async (req, res, next) => {
 
     const { accessToken, refreshToken } = generateTokens(user);
 
-    // Set HTTP-only cookie if required
-    res.cookie('accessToken', accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      maxAge: 15 * 60 * 1000 // 15 mins
-    });
+    // Set HTTP-only cookie with cross-site Vercel support
+    res.cookie('accessToken', accessToken, getCookieOptions(true));
 
     res.status(200).json({
       success: true,
@@ -269,7 +274,7 @@ const loginUser = async (req, res, next) => {
 // @access  Public
 const logoutUser = async (req, res, next) => {
   try {
-    res.clearCookie('accessToken');
+    res.clearCookie('accessToken', getCookieOptions(false));
     res.status(200).json({
       success: true,
       message: 'Logged out successfully.'
@@ -305,6 +310,7 @@ const refreshAccessToken = async (req, res, next) => {
       }
 
       const tokens = generateTokens(user);
+      res.cookie('accessToken', tokens.accessToken, getCookieOptions(true));
 
       return res.status(200).json({
         success: true,
@@ -327,6 +333,7 @@ const refreshAccessToken = async (req, res, next) => {
     }
 
     const tokens = generateTokens(user);
+    res.cookie('accessToken', tokens.accessToken, getCookieOptions(true));
 
     res.status(200).json({
       success: true,
@@ -493,6 +500,12 @@ const patchUser = async (req, res, next) => {
     const { id } = req.params;
     const { role } = req.body;
 
+    const isEditingSelf = req.user.id === id;
+    const isAdmin = req.user.role === 'admin';
+    if (!isEditingSelf && !isAdmin) {
+      return res.status(403).json({ success: false, message: 'Access denied: You cannot edit another user.' });
+    }
+
     const updateData = {};
 
     // Handles avatar upload if file exists
@@ -609,11 +622,64 @@ const deleteUser = async (req, res, next) => {
   }
 };
 
+// @desc    Get current logged-in user profile
+// @route   GET /api/users/me
+// @access  Private
+const getCurrentUser = async (req, res, next) => {
+  try {
+    if (!isConfigured) {
+      const user = mockUsers.find(u => u.id === req.user.id);
+      if (!user) {
+        return res.status(404).json({ success: false, message: 'User not found.' });
+      }
+      return res.status(200).json({
+        success: true,
+        data: {
+          _id: user.id,
+          username: user.username,
+          fullName: user.full_name,
+          email: user.email,
+          mobile: user.mobile,
+          avatar: user.avatar,
+          role: user.role
+        }
+      });
+    }
+
+    const { data: user, error } = await supabase
+      .from('users')
+      .select('id, username, full_name, email, mobile, avatar, role')
+      .eq('id', req.user.id)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found.' });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        _id: user.id,
+        username: user.username,
+        fullName: user.full_name,
+        email: user.email,
+        mobile: user.mobile,
+        avatar: user.avatar,
+        role: user.role
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   registerUser,
   loginUser,
   logoutUser,
   refreshAccessToken,
+  getCurrentUser,
   getAllUsers,
   updateUserProfile,
   patchUser,

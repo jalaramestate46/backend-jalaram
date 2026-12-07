@@ -5,6 +5,7 @@ const {
   loginUser,
   logoutUser,
   refreshAccessToken,
+  getCurrentUser,
   getAllUsers,
   updateUserProfile,
   patchUser,
@@ -20,6 +21,7 @@ router.post('/logout', logoutUser);
 router.post('/refreshToken', refreshAccessToken);
 
 // Protected routes
+router.get('/me', protect, getCurrentUser);
 router.get('/', protect, restrictTo('admin'), getAllUsers);
 router.put('/:idOrUsername', protect, updateUserProfile);
 router.patch('/:id', protect, upload.single('avatar'), uploadToSupabase, patchUser);

@@ -1,5 +1,46 @@
+const jwt = require('jsonwebtoken');
 const { supabase, supabaseAdmin, isConfigured } = require('../config/supabaseClient');
 const { buildFilesUrls } = require('../utils/fileHelper');
+
+const JWT_SECRET = process.env.JWT_SECRET || 'jalaram_estate_jwt_access_secret_key_2026_change_me';
+
+const getOptionalUserId = (req) => {
+  try {
+    let token;
+    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+      token = req.headers.authorization.split(' ')[1];
+    } else if (req.cookies && req.cookies.accessToken) {
+      token = req.cookies.accessToken;
+    }
+    if (!token) return null;
+    const decoded = jwt.verify(token, JWT_SECRET);
+    if (isConfigured && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(decoded.id)) {
+      return null;
+    }
+    return decoded.id || null;
+  } catch {
+    return null;
+  }
+};
+
+const getUserFavoriteSet = async (req) => {
+  const userId = getOptionalUserId(req);
+  if (!userId) return new Set();
+
+  if (!isConfigured) {
+    return new Set(mockFavorites.filter((f) => f.userId === userId).map((f) => f.propertyId));
+  }
+
+  try {
+    const { data } = await supabase
+      .from('favorites')
+      .select('property_id')
+      .eq('user_id', userId);
+    return new Set((data || []).map((row) => row.property_id));
+  } catch {
+    return new Set();
+  }
+};
 
 // Fallback properties in-memory mock database
 let mockProperties = [
@@ -80,7 +121,7 @@ let mockProperties = [
 let mockFavorites = []; // { userId, propertyId }
 
 // Helper to format database property row to frontend model
-const formatProperty = (prop) => {
+const formatProperty = (prop, isFavorite = false) => {
   if (!prop) return null;
   return {
     _id: prop.id,
@@ -97,6 +138,7 @@ const formatProperty = (prop) => {
     bedrooms: prop.bedrooms,
     bathrooms: prop.bathrooms,
     images: Array.isArray(prop.images) ? prop.images : [],
+    favorite: Boolean(isFavorite),
     userId: prop.user_id,
     createdAt: prop.created_at,
     updatedAt: prop.updated_at
@@ -109,6 +151,7 @@ const formatProperty = (prop) => {
 const getAllProperties = async (req, res, next) => {
   try {
     const { userId } = req.body;
+    const favSet = await getUserFavoriteSet(req);
 
     if (!isConfigured) {
       let list = [...mockProperties];
@@ -117,7 +160,7 @@ const getAllProperties = async (req, res, next) => {
       }
       return res.status(200).json({
         success: true,
-        data: list.map(formatProperty)
+        data: list.map((p) => formatProperty(p, favSet.has(p.id)))
       });
     }
 
@@ -143,7 +186,7 @@ const getAllProperties = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      data: properties.map(formatProperty)
+      data: properties.map((p) => formatProperty(p, favSet.has(p.id)))
     });
   } catch (error) {
     next(error);
@@ -155,7 +198,19 @@ const getAllProperties = async (req, res, next) => {
 // @access  Public
 const searchProperties = async (req, res, next) => {
   try {
-    const { q, title, propertyType, transactionType, category, subCategory, bedrooms, bathrooms } = req.query;
+    const {
+      q,
+      title,
+      location,
+      propertyType,
+      transactionType,
+      category,
+      subCategory,
+      bedrooms,
+      bathrooms,
+      minPrice,
+      maxPrice
+    } = req.query;
     const effectiveCategory =
       category && category !== 'all'
         ? String(category).trim()
@@ -163,6 +218,10 @@ const searchProperties = async (req, res, next) => {
           ? String(subCategory).trim()
           : '';
     const searchKeyword = String(q || title || '').trim().toLowerCase();
+    const locationFilter = String(location || '').trim().toLowerCase();
+    const minPriceNum = Number(minPrice);
+    const maxPriceNum = Number(maxPrice);
+    const favSet = await getUserFavoriteSet(req);
 
     const matchesCategory = (propCategory = '', targetCategory = '') => {
       const a = String(propCategory || '').trim().toLowerCase();
@@ -189,6 +248,22 @@ const searchProperties = async (req, res, next) => {
         results = results.filter(p => matchesCategory(p.category, effectiveCategory));
       }
 
+      if (locationFilter) {
+        results = results.filter(
+          p =>
+            String(p.location || '').toLowerCase().includes(locationFilter) ||
+            String(p.address || '').toLowerCase().includes(locationFilter)
+        );
+      }
+
+      if (Number.isFinite(minPriceNum) && minPriceNum > 0) {
+        results = results.filter(p => Number(p.price || 0) >= minPriceNum);
+      }
+
+      if (Number.isFinite(maxPriceNum) && maxPriceNum > 0) {
+        results = results.filter(p => Number(p.price || 0) <= maxPriceNum);
+      }
+
       if (bedrooms && String(bedrooms).trim() !== '') {
         results = results.filter(p => String(p.bedrooms || '').toLowerCase().includes(String(bedrooms).trim().toLowerCase()));
       }
@@ -197,7 +272,7 @@ const searchProperties = async (req, res, next) => {
         results = results.filter(p => String(p.bathrooms || '').toLowerCase().includes(String(bathrooms).trim().toLowerCase()));
       }
 
-      let formatted = results.map(formatProperty);
+      let formatted = results.map((p) => formatProperty(p, favSet.has(p.id)));
 
       if (searchKeyword) {
         formatted = formatted.filter(
@@ -240,6 +315,18 @@ const searchProperties = async (req, res, next) => {
       }
     }
 
+    if (locationFilter) {
+      query = query.or(`location.ilike.%${locationFilter}%,address.ilike.%${locationFilter}%`);
+    }
+
+    if (Number.isFinite(minPriceNum) && minPriceNum > 0) {
+      query = query.gte('price', minPriceNum);
+    }
+
+    if (Number.isFinite(maxPriceNum) && maxPriceNum > 0) {
+      query = query.lte('price', maxPriceNum);
+    }
+
     if (bedrooms && String(bedrooms).trim() !== '') {
       query = query.ilike('bedrooms', `%${String(bedrooms).trim()}%`);
     }
@@ -251,7 +338,7 @@ const searchProperties = async (req, res, next) => {
     const { data: properties, error } = await query;
     if (error) throw error;
 
-    let results = properties.map(formatProperty);
+    let results = properties.map((p) => formatProperty(p, favSet.has(p.id)));
 
     if (searchKeyword) {
       results = results.filter(
@@ -281,6 +368,7 @@ const searchProperties = async (req, res, next) => {
 const getPropertyById = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const favSet = await getUserFavoriteSet(req);
 
     if (!isConfigured) {
       const prop = mockProperties.find(p => p.id === id);
@@ -292,7 +380,7 @@ const getPropertyById = async (req, res, next) => {
       }
       return res.status(200).json({
         success: true,
-        data: formatProperty(prop)
+        data: formatProperty(prop, favSet.has(prop.id))
       });
     }
 
@@ -321,7 +409,7 @@ const getPropertyById = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      data: formatProperty(property)
+      data: formatProperty(property, favSet.has(property.id))
     });
   } catch (error) {
     next(error);
