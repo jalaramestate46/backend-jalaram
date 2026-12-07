@@ -101,15 +101,16 @@ app.get('/', (req, res) => {
 
 // SEO routes manifest for prerender & sitemap
 app.get('/api/seo/routes', async (req, res) => {
+  const todayIso = new Date().toISOString().split('T')[0];
   const staticRoutes = [
-    { path: '/' },
-    { path: '/aboutus' },
-    { path: '/projects' },
-    { path: '/contactus' },
-    { path: '/search' },
-    { path: '/reviews' },
-    { path: '/residential' },
-    { path: '/commercial' }
+    { path: '/', changefreq: 'daily', priority: '1.0', lastmod: todayIso },
+    { path: '/aboutus', changefreq: 'monthly', priority: '0.8', lastmod: todayIso },
+    { path: '/projects', changefreq: 'weekly', priority: '0.9', lastmod: todayIso },
+    { path: '/contactus', changefreq: 'monthly', priority: '0.8', lastmod: todayIso },
+    { path: '/search', changefreq: 'daily', priority: '0.9', lastmod: todayIso },
+    { path: '/reviews', changefreq: 'weekly', priority: '0.7', lastmod: todayIso },
+    { path: '/residential', changefreq: 'daily', priority: '0.9', lastmod: todayIso },
+    { path: '/commercial', changefreq: 'daily', priority: '0.9', lastmod: todayIso }
   ];
 
   try {
@@ -119,22 +120,68 @@ app.get('/api/seo/routes', async (req, res) => {
     }
 
     const [{ data: projects }, { data: properties }] = await Promise.all([
-      supabase.from('projects').select('slug, title'),
-      supabase.from('properties').select('id, title')
+      supabase
+        .from('projects')
+        .select('slug, title, description, location, address, project_type, status, images, faqs, updated_at, created_at'),
+      supabase
+        .from('properties')
+        .select('id, title, description, transaction_type, property_type, category, location, address, price, sqt, bedrooms, images, updated_at, created_at')
     ]);
 
     const slugify = (val = '') =>
       String(val).toLowerCase().trim().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
-    const projectRoutes = (projects || [])
-      .map((p) => ({ path: `/project/${p.slug || slugify(p.title)}` }))
-      .filter((r) => r.path !== '/project/');
+    const toDateOnly = (val) => {
+      if (!val) return todayIso;
+      const d = new Date(val);
+      return Number.isNaN(d.getTime()) ? todayIso : d.toISOString().split('T')[0];
+    };
 
-    const propertyRoutes = (properties || [])
+    const projectRoutes = (projects || [])
       .map((p) => {
-        const s = slugify(p.title);
-        return { path: `/property/${p.id}${s ? `-${s}` : ''}` };
-      });
+        const slug = p.slug || slugify(p.title);
+        if (!slug) return null;
+        return {
+          path: `/project/${slug}`,
+          type: 'project',
+          changefreq: 'weekly',
+          priority: '0.8',
+          lastmod: toDateOnly(p.updated_at || p.created_at),
+          title: p.title || '',
+          description: p.description || '',
+          location: p.location || 'Surat',
+          address: p.address || '',
+          projectType: p.project_type || '',
+          status: p.status || '',
+          image: Array.isArray(p.images) ? p.images[0] || '' : '',
+          images: Array.isArray(p.images) ? p.images : [],
+          faqs: Array.isArray(p.faqs) ? p.faqs : [],
+        };
+      })
+      .filter(Boolean);
+
+    const propertyRoutes = (properties || []).map((p) => {
+      const s = slugify(p.title);
+      return {
+        path: `/property/${p.id}${s ? `-${s}` : ''}`,
+        type: 'property',
+        changefreq: 'daily',
+        priority: '0.8',
+        lastmod: toDateOnly(p.updated_at || p.created_at),
+        title: p.title || '',
+        description: p.description || '',
+        location: p.location || 'Surat',
+        address: p.address || '',
+        transactionType: p.transaction_type || '',
+        propertyType: p.property_type || '',
+        subCategory: p.category || '',
+        price: p.price || null,
+        sqt: p.sqt || null,
+        bedrooms: p.bedrooms || '',
+        image: Array.isArray(p.images) ? p.images[0] || '' : '',
+        images: Array.isArray(p.images) ? p.images : [],
+      };
+    });
 
     return res.status(200).json({
       success: true,
@@ -142,6 +189,84 @@ app.get('/api/seo/routes', async (req, res) => {
     });
   } catch {
     return res.status(200).json({ success: true, data: staticRoutes });
+  }
+});
+
+// Dynamic XML sitemap endpoint for crawlers
+app.get('/api/sitemap.xml', async (req, res) => {
+  const siteUrl = (process.env.FRONTEND_URL || 'https://jalaramestate.com').replace(/\/+$/, '');
+  const escapeXml = (str = '') =>
+    String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+
+  try {
+    const todayIso = new Date().toISOString().split('T')[0];
+    const urls = [
+      { path: '/', changefreq: 'daily', priority: '1.0', lastmod: todayIso },
+      { path: '/residential', changefreq: 'daily', priority: '0.9', lastmod: todayIso },
+      { path: '/commercial', changefreq: 'daily', priority: '0.9', lastmod: todayIso },
+      { path: '/projects', changefreq: 'weekly', priority: '0.9', lastmod: todayIso },
+      { path: '/search', changefreq: 'daily', priority: '0.8', lastmod: todayIso },
+      { path: '/aboutus', changefreq: 'monthly', priority: '0.8', lastmod: todayIso },
+      { path: '/contactus', changefreq: 'monthly', priority: '0.8', lastmod: todayIso },
+      { path: '/reviews', changefreq: 'weekly', priority: '0.7', lastmod: todayIso }
+    ];
+
+    const { supabase, isConfigured } = require('./src/config/supabaseClient');
+    if (isConfigured) {
+      const [{ data: projects }, { data: properties }] = await Promise.all([
+        supabase.from('projects').select('slug, title, images, updated_at, created_at'),
+        supabase.from('properties').select('id, title, images, updated_at, created_at')
+      ]);
+
+      const slugify = (val = '') =>
+        String(val).toLowerCase().trim().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+      (projects || []).forEach((p) => {
+        const slug = p.slug || slugify(p.title);
+        if (!slug) return;
+        urls.push({
+          path: `/project/${slug}`,
+          changefreq: 'weekly',
+          priority: '0.8',
+          lastmod: (p.updated_at || p.created_at || todayIso).slice(0, 10),
+          image: Array.isArray(p.images) ? p.images[0] : ''
+        });
+      });
+
+      (properties || []).forEach((p) => {
+        const s = slugify(p.title);
+        urls.push({
+          path: `/property/${p.id}${s ? `-${s}` : ''}`,
+          changefreq: 'daily',
+          priority: '0.8',
+          lastmod: (p.updated_at || p.created_at || todayIso).slice(0, 10),
+          image: Array.isArray(p.images) ? p.images[0] : ''
+        });
+      });
+    }
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls
+      .map((u) => {
+        const imgAbs = u.image
+          ? /^https?:\/\//i.test(u.image)
+            ? u.image
+            : `${siteUrl}${u.image.startsWith('/') ? u.image : `/${u.image}`}`
+          : '';
+        const imgXml = imgAbs ? `\n    <image:image><image:loc>${escapeXml(imgAbs)}</image:loc></image:image>` : '';
+        return `  <url>\n    <loc>${escapeXml(`${siteUrl}${u.path}`)}</loc>\n    <lastmod>${u.lastmod}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>${imgXml}\n  </url>`;
+      })
+      .join('\n')}\n</urlset>`;
+
+    res.set('Content-Type', 'application/xml; charset=utf-8');
+    res.set('Cache-Control', 'public, max-age=3600');
+    return res.status(200).send(xml);
+  } catch (err) {
+    return res.status(500).send('Unable to generate sitemap');
   }
 });
 

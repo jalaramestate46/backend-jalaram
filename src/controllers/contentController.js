@@ -116,7 +116,7 @@ const fallbacks = {
     },
     aboutus: {
       title: "About Shree Jalaram Estate Agency | Top Property Advisors in Surat",
-      description: "Since 2007, Shree Jalaram Estate Agency has been a trusted property advisor in Surat. Learn about our 14+ years of expertise in industrial, residential, and commercial land consulting."
+      description: "Since 2007, Shree Jalaram Estate Agency has been a trusted property advisor in Surat. Learn about our 18+ years of expertise and 2015-2026 growth across residential, NA plots, and commercial consulting."
     },
     contactus: {
       title: "Contact Shree Jalaram Estate Agency | Property Consultation Surat",
